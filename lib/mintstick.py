@@ -4,7 +4,11 @@ from unidecode import unidecode
 from subprocess import Popen, PIPE
 import getopt
 import gettext
+
 import gi
+from gi.repository import GLib
+GLib.set_prgname("mintstick")
+
 import locale
 import os
 import signal
@@ -16,7 +20,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('UDisks', '2.0')
 gi.require_version('XApp', '1.0')
 
-from gi.repository import Polkit, Gtk, GLib, UDisks, XApp
+from gi.repository import Polkit, Gtk, UDisks, XApp
 
 try:
     gi.require_version('Unity', '7.0')
