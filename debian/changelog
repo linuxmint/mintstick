@@ -1,3 +1,10 @@
+mintstick (1.7.1) adrien; urgency=medium
+
+  [ Michael Webster ]
+  * mintstick.py: Add GLib.set_prgname()
+
+ -- Clement Lefebvre <root@linuxmint.com>  Mon, 07 Dec 2026 14:35:32 +0000
+
 mintstick (1.7.0) adrien; urgency=medium
 
   [ Michael Webster ]
