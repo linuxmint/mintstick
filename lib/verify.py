@@ -45,8 +45,11 @@ def async_function(func):
 
 # Used as a decorator to run things in the main loop, from another thread
 def idle_function(func):
-    def wrapper(*args):
-        GLib.idle_add(func, *args)
+    def wrapper(*args, **kwargs):
+        def callback():
+            func(*args, **kwargs)
+            return False
+        GLib.idle_add(callback)
     return wrapper
 
 # Converts bytes to readable size
@@ -63,6 +66,8 @@ class App():
         self.sha256sum = None # the sum of the ISO
         self.path = None # path of the ISO
         self.filename = None # filename of the ISO
+        self.busy = False
+        self.button_labels = {}
         self.builder = Gtk.Builder()
         self.builder.set_translation_domain(APP)
         self.builder.add_from_file("/usr/share/mintstick/verify.ui")
@@ -101,6 +106,21 @@ class App():
 
         self.builder.get_object("filechooser_sums").connect("file-set", self.update_verify_button)
         self.builder.get_object("filechooser_gpg").connect("file-set", self.update_verify_button)
+
+    def set_busy(self, busy, button=None):
+        if busy:
+            self.busy = True
+            if button is not None:
+                self.button_labels[button] = button.get_label()
+                button.set_label(_("Verifying..."))
+            for name in ("verify_url_button", "verify_files_button", "verify_checksum_button"):
+                self.builder.get_object(name).set_sensitive(False)
+        else:
+            self.busy = False
+            for btn, label in self.button_labels.items():
+                btn.set_label(label)
+            self.button_labels.clear()
+            self.update_verify_button()
 
 
     def file_selected(self, widget=None):
@@ -194,6 +214,8 @@ class App():
         self.sha256sum = checksum
 
     def update_verify_button(self, *args):
+        if self.busy:
+            return
         self.builder.get_object("verify_url_button").set_sensitive(False)
         self.builder.get_object("verify_files_button").set_sensitive(False)
         self.builder.get_object("verify_checksum_button").set_sensitive(False)
@@ -223,28 +245,35 @@ class App():
             self.show_result("dialog-error", _("Checksum mismatch"),
                     summary=_("Download the ISO image again. Its checksum does not match."))
 
-    def verify_url(self, button):
+    @async_function
+    def download_and_verify(self, url_sums, url_gpg):
         # Download files
         timeout = (3.05, 27)
         try:
             with open(PATH_SUMS, "wb") as file:
-                url = self.builder.get_object("entry_url_sums").get_text()
-                response = requests.get(url, timeout=timeout)
+                response = requests.get(url_sums, timeout=timeout)
                 response.raise_for_status()
                 file.write(response.content)
         except:
             self.dialog(_("The sums file could not be downloaded. Check the URL."))
+            GLib.idle_add(self.set_busy, False)
             return
         try:
             with open(PATH_GPG, "wb") as file:
-                url = self.builder.get_object("entry_url_gpg").get_text()
-                response = requests.get(url, timeout=timeout)
+                response = requests.get(url_gpg, timeout=timeout)
                 response.raise_for_status()
                 file.write(response.content)
         except:
             self.dialog(_("The gpg file could not be downloaded. Check the URL."))
+            GLib.idle_add(self.set_busy, False)
             return
         self.verify()
+
+    def verify_url(self, button):
+        url_sums = self.builder.get_object("entry_url_sums").get_text()
+        url_gpg = self.builder.get_object("entry_url_gpg").get_text()
+        self.set_busy(True, button)
+        self.download_and_verify(url_sums, url_gpg)
 
     def verify_files(self, button):
         # Copy files
@@ -262,8 +291,10 @@ class App():
         except:
             self.dialog(_("The gpg file could not be checked."))
             return
+        self.set_busy(True, button)
         self.verify()
 
+    @async_function
     def verify(self):
         details = []
         try:
@@ -330,6 +361,8 @@ class App():
 
         except Exception as e:
             self.show_result("dialog-error", _("An error occurred"), details=[str(e)])
+        finally:
+            GLib.idle_add(self.set_busy, False)
 
     def check_integrity(self):
         with open(PATH_SUMS) as sums_file:
@@ -343,6 +376,7 @@ class App():
                         return (False, _("The SHA256 sum of the ISO image is incorrect."))
         return (False, _("The SHA256 sums file does not contain sums for this ISO image."))
 
+    @idle_function
     def show_result(self, icon_name, text, summary=None, details=None):
         self.builder.get_object("image_result").set_from_icon_name(icon_name, 64)
         self.builder.get_object("label_result").set_text(text)
@@ -355,6 +389,7 @@ class App():
         self.builder.get_object("label_result_summary").select_region(0, 0)
         self.builder.get_object("back_button").grab_focus()
 
+    @idle_function
     def dialog(self, text):
         dialog = Gtk.MessageDialog(parent=self.window,
             modal=True,
