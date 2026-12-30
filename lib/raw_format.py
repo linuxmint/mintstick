@@ -4,7 +4,9 @@ from subprocess import call
 import sys
 import argparse
 sys.path.append('/usr/lib/mintstick')
-from mountutils import do_umount
+from mountutils import do_umount, get_partition_path
+import os
+import stat
 import syslog
 
 def execute(command):
@@ -14,9 +16,14 @@ def execute(command):
 
 def raw_format(device_path, fstype, volume_label, uid, gid):
 
+    # dd would create a regular file in /dev if the device didn't exist
+    if not os.path.exists(device_path) or not stat.S_ISBLK(os.stat(device_path).st_mode):
+        syslog.syslog("Error, %s is not a block device" % device_path)
+        sys.exit(4)
+
     do_umount(device_path)
 
-    partition_path = "%s1" % device_path
+    partition_path = get_partition_path(device_path, 1)
     if fstype == "fat32":
         partition_type = "fat32"
     elif fstype == "exfat":
