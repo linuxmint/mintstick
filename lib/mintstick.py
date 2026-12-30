@@ -22,6 +22,8 @@ gi.require_version('XApp', '1.0')
 
 from gi.repository import Polkit, Gtk, UDisks, XApp
 
+from mountutils import get_disk_path
+
 try:
     gi.require_version('Unity', '7.0')
     from gi.repository import Unity
@@ -239,8 +241,7 @@ class MintStick:
                 removable = bool(drive.get_property('removable'))
 
                 if is_usb and size > 0 and removable and not optical:
-                    name = block.get_property('device')
-                    name = ''.join([i for i in name if not i.isdigit()])
+                    name = get_disk_path(block.get_property('device'))
 
                     drive_vendor = str(drive.get_property('vendor'))
                     drive_model = str(drive.get_property('model'))
@@ -600,9 +601,9 @@ if __name__ == "__main__":
             iso_path = a
         elif o in ("-u", "--usb"):
             # hack. KDE Solid application gives partition name not device name.
-            # Need to remove extra digit from the string.
+            # Need to get the disk the partition belongs to.
             # ie. /dev/sdj1 -> /dev/sdj
-            usb_path = ''.join([i for i in a if not i.isdigit()])
+            usb_path = get_disk_path(a)
         elif o in ("-f", "--filesystem"):
             filesystem = a
         elif o in ("-m", "--mode"):
